@@ -1,0 +1,29 @@
+{
+  "name": "feishu-workbuddy-bridge",
+  "version": "1.0.0",
+  "description": "将 WorkBuddy 接入飞书，在飞书里直接与 AI 助手对话。支持私聊、群聊 @、完整 AI 能力。",
+  "type": "module",
+  "main": "bridge.mjs",
+  "bin": {
+    "feishu-bridge": "bridge.mjs"
+  },
+  "scripts": {
+    "start": "node bridge.mjs",
+    "setup": "node install.mjs"
+  },
+  "keywords": [
+    "feishu",
+    "lark",
+    "workbuddy",
+    "mcp",
+    "ai-agent",
+    "bot"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.65.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
