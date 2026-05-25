@@ -20,8 +20,8 @@ description: "将 WorkBuddy 接入飞书。扫码创建应用，自动配置，�
 ```
 飞书用户 → @机器人发消息
   → 飞书云 ←WebSocket→ bridge.mjs (本地)
-      → spawn acp-caller.cjs (子进程)
-          → ACP → WorkBuddy Gateway → AI 回复
+      → spawn acp-caller.cjs (子进程，端口自动发现)
+          → ACP → WorkBuddy Code HTTP Server → AI 回复
       ← stdout 读取回复
   → 飞书 API 发送回复
 ```
@@ -62,17 +62,13 @@ node install.mjs
 node setup.mjs <APP_ID> <APP_SECRET>
 ```
 
-### 3. 启动 WorkBuddy Gateway
-
-在 WorkBuddy 中输入 `/gateway` 启动 Gateway，记下端口号（如 51936）。
-
-### 4. 启动桥接
+### 3. 启动桥接
 
 ```bash
-# 设置 Gateway 端口（和上面的一致）
-export GATEWAY_PORT=51936
+export FEISHU_APP_ID=<你的 App ID>
+export FEISHU_APP_SECRET=<你的 App Secret>
 
-# 启动桥接
+# 启动桥接（acp-caller 会自动发现 ACP 端口，无需设置 GATEWAY_PORT）
 node bridge.mjs
 ```
 
@@ -86,7 +82,7 @@ node bridge.mjs
 |------|:---:|------|
 | `FEISHU_APP_ID` | ✅ | 飞书应用 App ID |
 | `FEISHU_APP_SECRET` | ✅ | 飞书应用 App Secret |
-| `GATEWAY_PORT` | ❌ | WorkBuddy Gateway 端口，默认 55342 |
+| `GATEWAY_PORT` | ❌ | ACP 端口，不设置时 acp-caller 自动扫描 62000-65000 发现 |
 
 ### MCP 配置（可选）
 

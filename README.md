@@ -6,7 +6,7 @@
 
 - 💬 **飞书 ↔ WorkBuddy 双向对话** — 在飞书私聊或群聊 @机器人 直接与 WorkBuddy 对话
 - 🤖 **完整 AI 能力** — 写作、分析、搜索、翻译、编程等，直接调用 WorkBuddy Gateway
-- ⚡ **实时回复** — 收到消息后立即调用 AI 处理并回复，无需轮询
+- 🚀 **Zero-config** — `acp-caller.cjs` 自动发现 WorkBuddy ACP 端口（扫描 62000-65000），无需手动配置端口
 - 🔄 **独立 Bot** — 不影响现有飞书机器人（如 Claude Code）
 - 📦 **零配置扫码** — 支持扫码自动创建飞书应用
 
@@ -15,8 +15,8 @@
 ```
 飞书用户 → @机器人发消息
   → 飞书云 ←WebSocket 长连接→ bridge.mjs (本地)
-      → spawn acp-caller.cjs (子进程)
-          → ACP 协议 → WorkBuddy Gateway → AI 处理
+      → spawn acp-caller.cjs (子进程，端口自动发现)
+          → ACP 协议 → WorkBuddy Code HTTP Server → AI 处理
       ← stdout 读取回复
   → 飞书 API 发送回复到群聊/私聊
 ```
@@ -60,14 +60,12 @@ node setup.mjs <APP_ID> <APP_SECRET>
 
 ### 启动桥接
 
-确保 WorkBuddy 的 Gateway 正在运行（在 WorkBuddy 中输入 `/gateway` 启动）。
-
 ```bash
-# 启动桥接
+# 启动桥接（acp-caller 会自动发现 ACP 端口，无需额外配置）
 node bridge.mjs
 ```
 
-启动后即可在飞书中和机器人对话。
+> 💡 如果 WorkBuddy 不在默认路径或端口，acp-caller 会自动扫描 62000-65000 端口发现 ACP 服务，无需手动设置 `GATEWAY_PORT`。
 
 ## 命令
 

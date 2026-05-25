@@ -34,7 +34,7 @@ ensureDir(DATA_DIR);
 const inboxFile = path.join(DATA_DIR, 'inbox.jsonl');
 const pendingFile = path.join(DATA_DIR, 'pending.json');
 const GATEWAY_HOST = process.env.GATEWAY_HOST || '127.0.0.1';
-const GATEWAY_PORT = process.env.GATEWAY_PORT || '55342';
+const GATEWAY_PORT = process.env.GATEWAY_PORT || '';
 
 // ─── Validate ────────────────────────────────────────────────────
 
