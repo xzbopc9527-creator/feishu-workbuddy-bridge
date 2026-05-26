@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 const http = require('http');
+const fs = require('fs');
 const GATEWAY_HOST = process.env.GATEWAY_HOST || '127.0.0.1';
 var GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT) || 0;
 const msg = process.argv[2] || '你好';
+const imgPath = process.argv[3] || '';
 
 function post(host, port, path, body, hd) {
   hd = hd || {};
@@ -48,12 +50,28 @@ function post(host, port, path, body, hd) {
   });
 }
 
-// Discover ACP port: try configured port first, then scan 62000-65000
+// Discover ACP port: try configured port first, then scan actual listening ports
 async function findAcpPort() {
   var candidates = [];
   if (GATEWAY_PORT > 0) candidates.push(GATEWAY_PORT);
-  for (var p = 62000; p <= 65000; p++) {
-    if (p !== GATEWAY_PORT) candidates.push(p);
+
+  // Use netstat to find listening ports (much faster than full scan)
+  try {
+    var execSync = require('child_process').execSync;
+    var netstat = execSync('netstat -ano', { encoding: 'utf8', timeout: 3000 });
+    var lines = netstat.split('\n');
+    for (var li = 0; li < lines.length; li++) {
+      var m = lines[li].match(/127\.0\.0\.1:(\d{5})\s/);
+      if (m) {
+        var p = parseInt(m[1]);
+        if (p >= 60000 && p <= 65535 && p !== GATEWAY_PORT) candidates.push(p);
+      }
+    }
+  } catch(e) {
+    // fallback: scan 60000-65535
+    for (var p = 60000; p <= 65535; p++) {
+      if (p !== GATEWAY_PORT) candidates.push(p);
+    }
   }
 
   for (var i = 0; i < candidates.length; i++) {
@@ -91,10 +109,30 @@ async function main() {
     if (m) sid = m[1];
     if (!sid) { process.exit(1); return; }
 
+    var promptContent = [{type: 'text', text: msg}];
+
+    // If image provided, try to include as image content block
+    if (imgPath && fs.existsSync(imgPath)) {
+      try {
+        var imgData = fs.readFileSync(imgPath);
+        var ext = imgPath.split('.').pop().toLowerCase();
+        var mimeMap = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp'};
+        var mime = mimeMap[ext] || 'image/png';
+        var imgSizeKb = (imgData.length / 1024).toFixed(1);
+        promptContent.push({
+          type: 'image',
+          data: imgData.toString('base64'),
+          mimeType: mime
+        });
+      } catch(e) {
+        // Image encode failed, fall through to text-only
+      }
+    }
+
     var reply = await post(GATEWAY_HOST, GATEWAY_PORT, '/api/v1/acp', {
       jsonrpc: '2.0', id: '3',
       method: 'session/prompt',
-      params: {sessionId: sid, prompt: [{type: 'text', text: msg}]}
+      params: {sessionId: sid, prompt: promptContent}
     }, h);
 
     var result = (typeof reply === 'string' && reply) ? reply.trim() : '(处理完成)';

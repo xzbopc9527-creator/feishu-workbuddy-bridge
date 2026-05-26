@@ -106,6 +106,33 @@ async function sendMessage(chatId, text) {
   });
 }
 
+// ─── Image download from Feishu ─────────────────────────────────
+
+async function downloadImage(messageId, imageKey) {
+  const tokenRes = await getToken();
+  if (tokenRes.code !== 0) throw new Error('Auth failed');
+  const imgDir = path.join(DATA_DIR, 'images');
+  ensureDir(imgDir);
+  const imgPath = path.join(imgDir, `${imageKey}.jpg`);
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: 'open.feishu.cn', port: 443,
+      path: `/open-apis/im/v1/messages/${messageId}/resources/${imageKey}?type=image`,
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + tokenRes.tenant_access_token },
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        fs.writeFileSync(imgPath, Buffer.concat(chunks));
+        resolve(imgPath);
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 // ─── ACP Client via subprocess ───────────────────────────────────
 
 import { spawn } from 'node:child_process';
@@ -115,9 +142,10 @@ import { dirname, resolve } from 'node:path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CALLER_SCRIPT = resolve(__dirname, 'acp-caller.cjs');
 
-async function askWorkBuddy(message) {
+async function askWorkBuddy(message, imagePath) {
+  const args = imagePath ? [CALLER_SCRIPT, message, imagePath] : [CALLER_SCRIPT, message];
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CALLER_SCRIPT, message], {
+    const child = spawn(process.execPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, HTTP_PROXY: undefined, HTTPS_PROXY: undefined },
     });
@@ -205,7 +233,7 @@ async function createFeishuDoc(title, chatId) {
 
 // ─── Intent detection & action dispatch ─────────────────────────
 
-async function handleMessage(text, chatId, messageId, chatType, mentions) {
+async function handleMessage(text, chatId, messageId, chatType, mentions, imagePath) {
   const t = text.trim().toLowerCase();
 
   // ─── Simple replies (instant) ──────────────────────────────────
@@ -262,7 +290,7 @@ async function handleMessage(text, chatId, messageId, chatType, mentions) {
   await sendMessage(chatId, '🤔 正在思考，请稍候...');
 
   try {
-    const aiReply = await askWorkBuddy(text);
+    const aiReply = await askWorkBuddy(text, imagePath);
     const trimmed = aiReply.trim();
     if (trimmed) {
       // Send AI reply in chunks (max 3 messages for long replies)
@@ -302,13 +330,36 @@ const dispatcher = new Lark.EventDispatcher({}).register({
       if (!chatId) return;
 
       if (isDuplicate(message?.message_id)) return;
-      if (message?.message_type !== 'text' || !message?.content) return;
 
-      let text = (JSON.parse(message.content)?.text || '').trim();
-      if (!text) return;
+      const msgType = message?.message_type;
+      if (!msgType || !message?.content) return;
 
       const chatType = message?.chat_type || 'p2p';
       const mentions = Array.isArray(message?.mentions) ? message.mentions : [];
+      let text = '';
+      let imagePath = '';
+
+      if (msgType === 'text') {
+        text = (JSON.parse(message.content)?.text || '').trim();
+        if (!text) return;
+      } else if (msgType === 'image') {
+        const content = JSON.parse(message.content);
+        const imageKey = content?.image_key;
+        if (!imageKey) return;
+        try {
+          imagePath = await downloadImage(message.message_id, imageKey);
+          var imgSize = fs.statSync(imagePath).size;
+          var imgSizeKb = (imgSize / 1024).toFixed(1);
+          text = `用户发来一张图片 (${imgSizeKb}KB)。请识别图片内容并回复用户。`;
+          console.log(`[IMG] Downloaded ${imageKey} (${imgSizeKb}KB) -> ${imagePath}`);
+        } catch (e) {
+          console.error('[IMG] Download failed:', e.message);
+          await sendMessage(chatId, '抱歉，图片下载失败了，请重试');
+          return;
+        }
+      } else {
+        return; // ignore other message types
+      }
 
       // Group chat: only respond when @-mentioned
       if (chatType === 'group') {
@@ -316,12 +367,11 @@ const dispatcher = new Lark.EventDispatcher({}).register({
         if (!text || !shouldRespondInGroup(text, mentions)) return;
       }
 
-      console.log(`[MSG] ${chatType} from ${chatId}: "${text.slice(0, 80)}..."`);
-      await handleMessage(text, chatId, message.message_id, chatType, mentions);
+      console.log(`[MSG] ${chatType}/${msgType} from ${chatId}: "${text.slice(0, 80)}..."`);
+      await handleMessage(text, chatId, message.message_id, chatType, mentions, imagePath);
 
     } catch (e) {
       console.error('[ERROR] message handler:', e);
-      // Try to send error reply
       try {
         await sendMessage(data?.message?.chat_id, '抱歉，我遇到了一个错误，请稍后再试。');
       } catch {}
